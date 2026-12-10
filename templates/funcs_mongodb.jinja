@@ -6,6 +6,14 @@ mongodb_configure_repo()
                     "https://repo.mongodb.org/yum/redhat/{{ version_id }}/mongodb-org/7.0/x86_64/" \
                     "mongodb-org-7.0-key" \
                     "https://pgp.mongodb.com/server-7.0.asc"
+{% if version_id == "10" %}
+    # The el10 repo doesn't ship mongodb-database-tools (required by mongodb-org-tools); take it from el9
+    repo_definition "mongodb-database-tools-el9" \
+                    "https://repo.mongodb.org/yum/redhat/9/mongodb-org/7.0/x86_64/" \
+                    "mongodb-org-7.0-key" \
+                    "https://pgp.mongodb.com/server-7.0.asc"
+    echo "includepkgs=mongodb-database-tools" >> /etc/yum.repos.d/mongodb-database-tools-el9.repo
+{% endif %}
 }
 mongodb_adjust_selinux_policies()
 {

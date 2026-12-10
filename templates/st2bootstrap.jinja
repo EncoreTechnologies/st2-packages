@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+# Example: sudo bash {{ script_filename }} --version=3.10.0
 #
 # DO NOT EDIT MANUALLY.  GENERATED FOR {{ id }} {{ version_id }}
 #
@@ -43,7 +44,7 @@ declare -A INSTALL_TYPE=()
 
 # Prefix operating system variables with OS_ to avoid conflicts in the script.
 # References: https://github.com/chef/os_release
-source <(sed 's/^/OS_/g' /etc/os-release)
+source <(sed '/^[[:space:]]*$/d; s/^/OS_/g' /etc/os-release)
 
 # ============================ Function declarations ============================
 {% include 'funcs_usage.jinja'  %}

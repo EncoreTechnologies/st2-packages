@@ -1,7 +1,12 @@
 ###############[ REDIS ]###############
+{% set valkey = (version_id == "10" and id in ["rhel", "rocky", "centos"]) -%}
+{% set redis_name = "valkey" if valkey else "redis" -%}
 redis_install()
 {
-    local REDIS_PKG=redis
+{% if valkey -%}
+    # RHEL 10 dropped Redis in favor of Valkey, which is protocol compatible
+{% endif -%}
+    local REDIS_PKG={{ redis_name }}
 
     if [[ $INSTALL_REDIS -eq 0 ]]; then
         echo.info "Skip Redis: Installation explicitly disabled at runtime."
@@ -13,7 +18,7 @@ redis_install()
 {% if id in ["rhel", "rocky", "centos", "opensuse-leap"] -%}
     # https://redis.io/docs/latest/operate/oss_and_stack/install/archive/install-redis/install-redis-on-linux/#install-on-red-hatrocky
     # use system provided packages.
-    local REDIS_SERVICE=redis
+    local REDIS_SERVICE={{ redis_name }}
 {% elif id in ["ubuntu", "debian"] %}
     # https://redis.io/docs/latest/operate/oss_and_stack/install/archive/install-redis/install-redis-on-linux/
     repo_definition "redis" \
@@ -38,12 +43,19 @@ tcp-backlog 511
 timeout 0
 tcp-keepalive 300
 daemonize no
-logfile /var/log/redis/redis.log
+logfile /var/log/{{ redis_name }}/{{ redis_name }}.log
 databases 16
 dbfilename dump.rdb
-dir /var/lib/redis
+dir /var/lib/{{ redis_name }}
 EOF
 )
+{% if valkey -%}
+    if [[ -f /etc/valkey/valkey.conf ]]; then
+        sudo bash -c "cat <<<\"$TMP\" >/etc/valkey/valkey.conf"
+    else
+        echo.warning "Unable to find valkey configuration file at /etc/valkey/valkey.conf."
+    fi
+{% else -%}
     if [[ -f /etc/redis.conf ]]; then
         # redis v5 configuration
         sudo bash -c "cat <<<\"$TMP\" >/etc/redis.conf"
@@ -53,6 +65,7 @@ EOF
     else
         echo.warning "Unable to find redis configuration file at /etc/redis.conf or /etc/redis/redis.conf."
     fi
+{% endif %}
 
     sudo systemctl enable "${REDIS_SERVICE}"
     sudo systemctl start "${REDIS_SERVICE}"

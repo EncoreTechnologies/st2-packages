@@ -1,7 +1,7 @@
 #!/bin/bash
 set +x
 
-BASE_PATH="https://raw.githubusercontent.com/StackStorm/st2-packages"
+BASE_PATH="https://raw.githubusercontent.com/EncoreTechnologies/st2-packages"
 BOOTSTRAP_FILE='st2bootstrap.sh'
 ARCH=$(arch)
 VERSION=''
@@ -14,7 +14,7 @@ PASSWORD=''
 EXTRA_OPTS=''
 
 # Note: This variable needs to default to a branch of the latest stable release
-BRANCH='v3.9'
+BRANCH='v3.10'
 FORCE_BRANCH=""
 
 

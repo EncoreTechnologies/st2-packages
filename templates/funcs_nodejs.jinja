@@ -2,7 +2,7 @@
 {% if id in ["rhel", "rocky", "centos", "opensuse-leap"] -%}
 nodejs_configure_repository()
 {
-    local NODE_VERSION="20.x"
+    local NODE_VERSION="{{ '24.x' if version_id == '10' else '20.x' }}"
     rm -f /etc/yum.repos.d/nodesource*.repo \
         "nodejs-${NODE_VERSION}.repo" \
         "nsolid.repo"

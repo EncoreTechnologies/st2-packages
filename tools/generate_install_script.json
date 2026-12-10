@@ -17,5 +17,11 @@
         "version_id": "9",
         "script_filename": "st2bootstrap-el9.sh",
         "pkg_mgr": "dnf"
+    },
+    {
+        "id": "rhel",
+        "version_id": "10",
+        "script_filename": "st2bootstrap-el10.sh",
+        "pkg_mgr": "dnf"
     }
 ]
