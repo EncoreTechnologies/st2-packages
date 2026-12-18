@@ -132,9 +132,13 @@ st2_install()
 
     local ST2_CFGFILE="{{ st2conf }}"
 
-    # Configure [database] section in st2.conf (username password for MongoDB access)
-    local DB_URI="mongodb://stackstorm:${ST2_MONGODB_PASSWORD}@127.0.0.1:27017/st2?authSource=st2"
-    sudo crudini --set "$ST2_CFGFILE" database host "$DB_URI"
+    # Configure [database] section in st2.conf (username password for MongoDB or PostgreSQL access)
+    if [[ $INSTALL_POSTGRESQL -eq 1 ]]; then
+        postgresql_configure_st2 "$ST2_CFGFILE"
+    else
+        local DB_URI="mongodb://stackstorm:${ST2_MONGODB_PASSWORD}@127.0.0.1:27017/st2?authSource=st2"
+        sudo crudini --set "$ST2_CFGFILE" database host "$DB_URI"
+    fi
 
     # Configure [messaging] section in st2.conf (username password for RabbitMQ access)
     local AMQP="amqp://stackstorm:$ST2_RABBITMQ_PASSWORD@127.0.0.1:5672"

@@ -21,12 +21,16 @@ system_install_runtime_packages()
         iproute
         gnupg2
         httpd-tools
+        # PostgreSQL client library, needed by the optional PostgreSQL database backend.
+        libpq
         {% elif id in ["ubuntu", "debian"] %}
         iproute2
         gnupg
         apt-transport-https
         apache2-utils
         ca-certificates
+        # PostgreSQL client library, needed by the optional PostgreSQL database backend.
+        libpq5
         {% if id == "debian" %}
         debian-archive-keyring
         {% endif %}
@@ -216,14 +220,19 @@ EOF
 
 write_passwords()
 {
+    if [[ $INSTALL_POSTGRESQL -eq 1 ]]; then
+        local DB_NAME="PostgreSQL" DB_USER="stackstorm" DB_PASSWORD="$ST2_POSTGRESQL_PASSWORD"
+    else
+        local DB_NAME="MongoDB" DB_USER="admin" DB_PASSWORD="$ST2_MONGODB_PASSWORD"
+    fi
     cat <<EOF >/root/st2_credentials
 User account details:
   StackStorm
     username: $USERNAME
     password: $PASSWORD
-  MongoDB
-    username: admin
-    password: $ST2_MONGODB_PASSWORD
+  $DB_NAME
+    username: $DB_USER
+    password: $DB_PASSWORD
   RabbitMQ
     username: stackstorm
     password: $ST2_RABBITMQ_PASSWORD

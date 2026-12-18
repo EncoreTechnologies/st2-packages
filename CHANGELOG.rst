@@ -7,6 +7,10 @@ in development
 Added
 ~~~~~
 
+ * The installer always installs the PostgreSQL client library (``libpq`` / ``libpq5``), needed by
+   the optional PostgreSQL database backend. The new ``--postgresql`` option installs PostgreSQL 18
+   instead of MongoDB and configures StackStorm to use it.
+
 Changed
 ~~~~~~~
 
