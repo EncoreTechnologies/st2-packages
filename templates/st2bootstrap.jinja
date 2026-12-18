@@ -34,6 +34,7 @@ ST2_PKG='st2'
 ST2WEB_PKG='st2web'
 ST2CHATOPS_PKG='st2chatops'
 INSTALL_MONGODB=1
+INSTALL_POSTGRESQL=0
 INSTALL_RABBITMQ=1
 INSTALL_REDIS=1
 INSTALL_ST2CHATOPS=1
@@ -58,6 +59,7 @@ source <(sed 's/^/OS_/g' /etc/os-release)
 {% include 'funcs_nodejs.jinja' %}
 {% include 'funcs_nginx.jinja' %}
 {% include 'funcs_mongodb.jinja' %}
+{% include 'funcs_postgresql.jinja' %}
 {% include 'funcs_rabbitmq.jinja' %}
 {% include 'funcs_redis.jinja' %}
 
@@ -95,6 +97,10 @@ do
             ;;
         --no-mongodb)
             INSTALL_MONGODB=0
+            shift
+            ;;
+        --postgresql)
+            INSTALL_POSTGRESQL=1
             shift
             ;;
         --no-rabbitmq)
@@ -143,13 +149,19 @@ system_configure_proxy
 
 ST2_RABBITMQ_PASSWORD=$(system_generate_password 24)
 ST2_MONGODB_PASSWORD=$(system_generate_password 24)
+ST2_POSTGRESQL_PASSWORD=$(system_generate_password 24)
 write_passwords
 
 step "Install event bus (RabbitMQ)"
 rabbitmq_install "$ST2_RABBITMQ_PASSWORD"
 
-step "Install database (MongoDB)"
-mongodb_install "$ST2_MONGODB_PASSWORD"
+if [[ $INSTALL_POSTGRESQL -eq 1 ]]; then
+    step "Install database (PostgreSQL)"
+    postgresql_install "$ST2_POSTGRESQL_PASSWORD"
+else
+    step "Install database (MongoDB)"
+    mongodb_install "$ST2_MONGODB_PASSWORD"
+fi
 
 step "Install key/value store (Redis)"
 redis_install

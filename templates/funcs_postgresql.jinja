@@ -1,0 +1,76 @@
+###############[ POSTGRESQL ]###############
+{% if id in ["rhel", "rocky", "centos"] -%}
+postgresql_configure_repo()
+{
+    # PostgreSQL 18 from the AppStream module stream.
+    sudo dnf -y module reset postgresql
+    sudo dnf -y module enable postgresql:18
+}
+postgresql_initialize()
+{
+    # StackStorm logs in with a password over 127.0.0.1, the default for host connections is ident.
+    sudo env PGSETUP_INITDB_OPTIONS="--auth-host=scram-sha-256" postgresql-setup --initdb
+}
+{% elif id in ["ubuntu", "debian"] %}
+postgresql_configure_repo()
+{
+    # PostgreSQL 18 isn't in the distribution repositories, use the PostgreSQL project's (PGDG).
+    repo_definition "postgresql" \
+                    "https://apt.postgresql.org/pub/repos/apt" \
+                    "${OS_VERSION_CODENAME}-pgdg" \
+                    "main" \
+                    "postgresql-key" \
+                    "https://www.postgresql.org/media/keys/ACCC4CF8.asc"
+}
+postgresql_initialize()
+{
+    # The package creates the cluster, host connections already use password logins.
+    true
+}
+{% else %}
+postgresql_configure_repo()
+{
+    echo.error "Installing PostgreSQL on $OS_ID $OS_VERSION isn't supported by this script."
+    exit 4
+}
+postgresql_initialize()
+{
+    postgresql_configure_repo
+}
+{% endif %}
+
+postgresql_install()
+{
+    local POSTGRESQL_PKG={{ "postgresql-server" if id in ["rhel", "rocky", "centos"] else "postgresql-18" }}
+
+    if pkg_is_installed "$POSTGRESQL_PKG"; then
+        echo.info "Skip PostgreSQL: Package is already present on the system."
+        return
+    fi
+
+    postgresql_configure_repo
+    pkg_meta_update
+    pkg_install "$POSTGRESQL_PKG"
+    postgresql_initialize
+
+    sudo systemctl enable postgresql
+    sudo systemctl start postgresql
+
+    # Create the user and database used by StackStorm. The database must use C collation.
+    sudo -u postgres psql -v ON_ERROR_STOP=1 <<EOF
+CREATE ROLE stackstorm LOGIN PASSWORD '${ST2_POSTGRESQL_PASSWORD}';
+CREATE DATABASE st2 OWNER stackstorm TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C' ENCODING 'UTF8';
+EOF
+}
+
+postgresql_configure_st2()
+{
+    local ST2_CFGFILE="$1"
+
+    sudo crudini --set "$ST2_CFGFILE" database backend "postgresql"
+    sudo crudini --set "$ST2_CFGFILE" database host "127.0.0.1"
+    sudo crudini --set "$ST2_CFGFILE" database port "5432"
+    sudo crudini --set "$ST2_CFGFILE" database db_name "st2"
+    sudo crudini --set "$ST2_CFGFILE" database username "stackstorm"
+    sudo crudini --set "$ST2_CFGFILE" database password "${ST2_POSTGRESQL_PASSWORD}"
+}

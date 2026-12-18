@@ -3,7 +3,7 @@ usage() {
     cat <<EOF
 
     $0 [--version=<x.y.z|x.ydev>] [--stable|--unstable] [--staging] [--dev=<repo_name/build_num>] [--user=<st2username>] [--password=<st2password>]
-       [--no-mongodb] [--no-rabbitmq] [--no-redis] [--no-st2chatops] [--no-st2web]
+       [--no-mongodb] [--no-rabbitmq] [--no-redis] [--no-st2chatops] [--no-st2web] [--postgresql]
 
     StackStorm installation script.  This script will install and configure StackStorm and its dependencies on the system.
     WARNING: This script will make system changes that aren't automatically reversible.  Take care to run this script on the correct machine.
@@ -42,6 +42,8 @@ usage() {
         --no-st2chatops Disable the installation procedure for st2 chatops on the system.
 
         --no-st2web     Disable the installation procedure for st2 web ui on the system.
+
+        --postgresql    Install PostgreSQL instead of MongoDB and configure StackStorm to use it.
 
 EOF
 }

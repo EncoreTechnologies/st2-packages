@@ -34,6 +34,7 @@ ST2_PKG='st2'
 ST2WEB_PKG='st2web'
 ST2CHATOPS_PKG='st2chatops'
 INSTALL_MONGODB=1
+INSTALL_POSTGRESQL=0
 INSTALL_RABBITMQ=1
 INSTALL_REDIS=1
 INSTALL_ST2CHATOPS=1
@@ -51,7 +52,7 @@ usage() {
     cat <<EOF
 
     $0 [--version=<x.y.z|x.ydev>] [--stable|--unstable] [--staging] [--dev=<repo_name/build_num>] [--user=<st2username>] [--password=<st2password>]
-       [--no-mongodb] [--no-rabbitmq] [--no-redis] [--no-st2chatops] [--no-st2web]
+       [--no-mongodb] [--no-rabbitmq] [--no-redis] [--no-st2chatops] [--no-st2web] [--postgresql]
 
     StackStorm installation script.  This script will install and configure StackStorm and its dependencies on the system.
     WARNING: This script will make system changes that aren't automatically reversible.  Take care to run this script on the correct machine.
@@ -90,6 +91,8 @@ usage() {
         --no-st2chatops Disable the installation procedure for st2 chatops on the system.
 
         --no-st2web     Disable the installation procedure for st2 web ui on the system.
+
+        --postgresql    Install PostgreSQL instead of MongoDB and configure StackStorm to use it.
 
 EOF
 }
@@ -360,6 +363,8 @@ system_install_runtime_packages()
         apt-transport-https
         apache2-utils
         ca-certificates
+        # PostgreSQL client library, needed by the optional PostgreSQL database backend.
+        libpq5
         
         )
     pkg_meta_update
@@ -531,14 +536,19 @@ EOF
 
 write_passwords()
 {
+    if [[ $INSTALL_POSTGRESQL -eq 1 ]]; then
+        local DB_NAME="PostgreSQL" DB_USER="stackstorm" DB_PASSWORD="$ST2_POSTGRESQL_PASSWORD"
+    else
+        local DB_NAME="MongoDB" DB_USER="admin" DB_PASSWORD="$ST2_MONGODB_PASSWORD"
+    fi
     cat <<EOF >/root/st2_credentials
 User account details:
   StackStorm
     username: $USERNAME
     password: $PASSWORD
-  MongoDB
-    username: admin
-    password: $ST2_MONGODB_PASSWORD
+  $DB_NAME
+    username: $DB_USER
+    password: $DB_PASSWORD
   RabbitMQ
     username: stackstorm
     password: $ST2_RABBITMQ_PASSWORD
@@ -647,9 +657,13 @@ st2_install()
 
     local ST2_CFGFILE="/etc/st2/st2.conf"
 
-    # Configure [database] section in st2.conf (username password for MongoDB access)
-    local DB_URI="mongodb://stackstorm:${ST2_MONGODB_PASSWORD}@127.0.0.1:27017/st2?authSource=st2"
-    sudo crudini --set "$ST2_CFGFILE" database host "$DB_URI"
+    # Configure [database] section in st2.conf (username password for MongoDB or PostgreSQL access)
+    if [[ $INSTALL_POSTGRESQL -eq 1 ]]; then
+        postgresql_configure_st2 "$ST2_CFGFILE"
+    else
+        local DB_URI="mongodb://stackstorm:${ST2_MONGODB_PASSWORD}@127.0.0.1:27017/st2?authSource=st2"
+        sudo crudini --set "$ST2_CFGFILE" database host "$DB_URI"
+    fi
 
     # Configure [messaging] section in st2.conf (username password for RabbitMQ access)
     local AMQP="amqp://stackstorm:$ST2_RABBITMQ_PASSWORD@127.0.0.1:5672"
@@ -1096,6 +1110,60 @@ EOF
     sudo sed -ri 's/^  authorization: disabled$/  authorization: enabled/g' /etc/mongod.conf
     sudo systemctl restart mongod
 }
+###############[ POSTGRESQL ]###############
+
+postgresql_configure_repo()
+{
+    # PostgreSQL 18 isn't in the distribution repositories, use the PostgreSQL project's (PGDG).
+    repo_definition "postgresql" \
+                    "https://apt.postgresql.org/pub/repos/apt" \
+                    "${OS_VERSION_CODENAME}-pgdg" \
+                    "main" \
+                    "postgresql-key" \
+                    "https://www.postgresql.org/media/keys/ACCC4CF8.asc"
+}
+postgresql_initialize()
+{
+    # The package creates the cluster, host connections already use password logins.
+    true
+}
+
+
+postgresql_install()
+{
+    local POSTGRESQL_PKG=postgresql-18
+
+    if pkg_is_installed "$POSTGRESQL_PKG"; then
+        echo.info "Skip PostgreSQL: Package is already present on the system."
+        return
+    fi
+
+    postgresql_configure_repo
+    pkg_meta_update
+    pkg_install "$POSTGRESQL_PKG"
+    postgresql_initialize
+
+    sudo systemctl enable postgresql
+    sudo systemctl start postgresql
+
+    # Create the user and database used by StackStorm. The database must use C collation.
+    sudo -u postgres psql -v ON_ERROR_STOP=1 <<EOF
+CREATE ROLE stackstorm LOGIN PASSWORD '${ST2_POSTGRESQL_PASSWORD}';
+CREATE DATABASE st2 OWNER stackstorm TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C' ENCODING 'UTF8';
+EOF
+}
+
+postgresql_configure_st2()
+{
+    local ST2_CFGFILE="$1"
+
+    sudo crudini --set "$ST2_CFGFILE" database backend "postgresql"
+    sudo crudini --set "$ST2_CFGFILE" database host "127.0.0.1"
+    sudo crudini --set "$ST2_CFGFILE" database port "5432"
+    sudo crudini --set "$ST2_CFGFILE" database db_name "st2"
+    sudo crudini --set "$ST2_CFGFILE" database username "stackstorm"
+    sudo crudini --set "$ST2_CFGFILE" database password "${ST2_POSTGRESQL_PASSWORD}"
+}
 ###############[ RABBITMQ ]###############
 
 rabbitmq_configure_repo()
@@ -1286,6 +1354,10 @@ do
             INSTALL_MONGODB=0
             shift
             ;;
+        --postgresql)
+            INSTALL_POSTGRESQL=1
+            shift
+            ;;
         --no-rabbitmq)
             INSTALL_RABBITMQ=0
             shift
@@ -1331,13 +1403,19 @@ system_configure_proxy
 
 ST2_RABBITMQ_PASSWORD=$(system_generate_password 24)
 ST2_MONGODB_PASSWORD=$(system_generate_password 24)
+ST2_POSTGRESQL_PASSWORD=$(system_generate_password 24)
 write_passwords
 
 step "Install event bus (RabbitMQ)"
 rabbitmq_install "$ST2_RABBITMQ_PASSWORD"
 
-step "Install database (MongoDB)"
-mongodb_install "$ST2_MONGODB_PASSWORD"
+if [[ $INSTALL_POSTGRESQL -eq 1 ]]; then
+    step "Install database (PostgreSQL)"
+    postgresql_install "$ST2_POSTGRESQL_PASSWORD"
+else
+    step "Install database (MongoDB)"
+    mongodb_install "$ST2_MONGODB_PASSWORD"
+fi
 
 step "Install key/value store (Redis)"
 redis_install
