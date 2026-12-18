@@ -93,7 +93,8 @@ setup_args() {
             shift
         ;;
         *)
-        # unknown option
+        # unknown option, passed on to the OS specific script (e.g. --postgresql, --no-mongodb)
+        EXTRA_OPTS="${EXTRA_OPTS} ${i}"
         ;;
         esac
     done
@@ -203,7 +204,7 @@ if curl --output /dev/null --silent --head --fail "${ST2BOOTSTRAP}"; then
     chmod +x ${BOOTSTRAP_FILE}
 
     echo "Running deployment script for st2 ${VERSION}..."
-    echo "OS specific script cmd: bash ${BOOTSTRAP_FILE} ${VERSION} ${RELEASE} ${REPO_TYPE} ${DEV_BUILD} ${USERNAME} --password=****"
+    echo "OS specific script cmd: bash ${BOOTSTRAP_FILE} ${VERSION} ${RELEASE} ${REPO_TYPE} ${DEV_BUILD} ${USERNAME} --password=****${EXTRA_OPTS}"
     TS=$(date +%Y%m%dT%H%M%S)
     sudo mkdir -p /var/log/st2
     bash ${BOOTSTRAP_FILE} ${VERSION} ${RELEASE} ${REPO_TYPE} ${DEV_BUILD} ${USERNAME} ${PASSWORD} ${EXTRA_OPTS} 2>&1 | adddate | sudo tee "/var/log/st2/st2-install.${TS}.log"
